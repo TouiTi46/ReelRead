@@ -114,15 +114,8 @@ Start the development server:
 npx expo start
 ```
 
-### Environment Variables
 
-Create a `.env` file in the project root:
 
-```env
-EXPO_PUBLIC_TMDB_ACCESS_TOKEN=your_tmdb_token
-```
-
-Never commit your `.env` file or expose your API credentials in GitHub.
 
 ##  Team
 
