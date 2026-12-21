@@ -30,3 +30,25 @@ export const getPopularMovies = async () => {
     throw error;
   }
 };
+
+export const searchMovies = async (query) => {
+  try {
+    const response = await tmdb.get('/search/movie', {
+      params: {
+        query: query,
+        language: 'en-US',
+        page: 1,
+        include_adult: false,
+      },
+    });
+
+    return response.data.results;
+  } catch (error) {
+    console.error(
+      'TMDB Search Error:',
+      error.response?.data || error.message
+    );
+
+    throw error;
+  }
+};
