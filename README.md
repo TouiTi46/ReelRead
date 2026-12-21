@@ -71,47 +71,58 @@ ReelRead/
 └── README.md
 ```
 
-##  Installation and Setup
+## 🛠️ Technologies & Dependencies
 
-### 1. Clone the repository
+### Core Technologies
+- **React Native** – Mobile application framework.
+- **Expo** – Development and build platform.
+- **JavaScript** – Main programming language.
 
-```bash
-git clone https:/TouiTi46/github.com//ReelRead.git
-```
+### Navigation
+- `@react-navigation/native` – Navigation container.
+- `@react-navigation/native-stack` – Stack navigation.
+- `@react-navigation/bottom-tabs` – Bottom tab navigation.
+- `react-native-screens` – Native screen optimization.
+- `react-native-safe-area-context` – Safe area management.
 
-### 2. Navigate to the project directory
+### State Management & Storage
+- `zustand` – Global state management.
+- `@react-native-async-storage/async-storage` – Local persistent storage.
 
-```bash
-cd ReelRead
-```
+### API & Networking
+- `axios` – HTTP client for API requests.
+- **TMDB API** – Movie data and discovery.
+- **Open Library API** – Book data and discovery (planned).
 
-### 3. Install dependencies
+### Installation
+
+Install all project dependencies using:
 
 ```bash
 npm install
 ```
 
-### 4. Start the Expo development server
+Install Expo-compatible native dependencies using:
+
+```bash
+npx expo install
+```
+
+Start the development server:
 
 ```bash
 npx expo start
 ```
 
-You can then run the application on an Android emulator or a compatible mobile device.
+### Environment Variables
 
-##  Navigation Architecture
+Create a `.env` file in the project root:
 
-ReelRead uses React Navigation with two main navigation systems:
+```env
+EXPO_PUBLIC_TMDB_ACCESS_TOKEN=your_tmdb_token
+```
 
-- **Stack Navigator:** Handles authentication, content details, and reviews.
-- **Bottom Tab Navigator:** Provides access to Home, Search, Favorites, and Profile.
-
-##  APIs
-
-- **TMDB API:** Provides movie information, posters, and related content.
-- **Open Library API:** Provides book information and search functionality.
-
-API keys and secrets should be stored securely and must not be committed to the GitHub repository.
+Never commit your `.env` file or expose your API credentials in GitHub.
 
 ##  Team
 
