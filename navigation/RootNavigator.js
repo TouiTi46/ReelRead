@@ -1,4 +1,3 @@
-
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 
@@ -20,7 +19,7 @@ export default function RootNavigator() {
   if (!hasHydrated) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#6200EE" />
+        <ActivityIndicator size="large" color="#E50914" />
       </View>
     );
   }
@@ -41,5 +40,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#141414',
   },
 });

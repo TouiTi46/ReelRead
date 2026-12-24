@@ -1,6 +1,4 @@
-
-import React, { useState } from 'react';
-
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,122 +7,289 @@ import {
   StyleSheet,
   Alert,
   ScrollView,
+  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  Pressable,
 } from 'react-native';
 
-export default function ReviewScreen({ route, navigation }) {
-  const { movie } = route.params;
+import useAuthStore from '../../store/authStore';
+import useReviewsStore from '../../store/reviewsStore';
+import { normalizeMovie } from '../../services/movieService';
+import {
+  getMediaKey,
+  normalizeEmail,
+  toMediaSnapshot,
+} from '../../utils/media';
 
-  const [rating, setRating] = useState(0);
-  const [review, setReview] = useState('');
+export default function ReviewScreen({ route, navigation }) {
+  const inputRef = useRef(null);
+
+  const rawItem = route.params?.item || route.params?.movie || null;
+
+  const mediaItem = useMemo(() => {
+    if (!rawItem) {
+      return null;
+    }
+
+    if (rawItem.key && rawItem.type) {
+      return toMediaSnapshot(rawItem);
+    }
+
+    return toMediaSnapshot(normalizeMovie(rawItem));
+  }, [rawItem]);
+
+  const user = useAuthStore((state) => state.user);
+  const userEmail = normalizeEmail(user?.email);
+
+  const reviews = useReviewsStore((state) => state.reviews);
+  const saveReview = useReviewsStore((state) => state.saveReview);
+  const deleteReview = useReviewsStore((state) => state.deleteReview);
+
+  const existingReview = useMemo(() => {
+    if (!mediaItem) {
+      return null;
+    }
+
+    const mediaKey = getMediaKey(mediaItem);
+    return (
+      reviews.find(
+        (entry) =>
+          entry.mediaKey === mediaKey &&
+          normalizeEmail(entry.userEmail) === userEmail
+      ) || null
+    );
+  }, [reviews, mediaItem, userEmail]);
+
+  const [rating, setRating] = useState(existingReview?.rating || 0);
+  const [review, setReview] = useState(existingReview?.text || '');
+  const [errorMessage, setErrorMessage] = useState(null);
+
+  const dismissKeyboard = () => {
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+  };
+
+  if (!mediaItem) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyText}>
+          No item selected for review.
+        </Text>
+      </View>
+    );
+  }
+
+  const mediaLabel = mediaItem.type === 'book' ? 'book' : 'movie';
+  const isEditing = Boolean(existingReview);
 
   const submitReview = () => {
-    if (rating === 0) {
-      Alert.alert('Missing rating', 'Please select a rating.');
+    dismissKeyboard();
+    setErrorMessage(null);
+
+    if (rating < 1 || rating > 5) {
+      setErrorMessage('Please select a rating from 1 to 5 stars.');
       return;
     }
 
-    if (review.trim().length < 5) {
-      Alert.alert(
-        'Invalid review',
-        'Your review must contain at least 5 characters.'
-      );
+    const trimmed = review.trim();
+    if (!trimmed) {
+      setErrorMessage('Your review cannot be empty.');
       return;
     }
 
-    // Temporary submission for testing
+    if (trimmed.length < 5) {
+      setErrorMessage('Your review must contain at least 5 characters.');
+      return;
+    }
+
+    const saved = saveReview({
+      mediaItem,
+      userEmail,
+      rating,
+      text: trimmed,
+    });
+
+    if (!saved) {
+      setErrorMessage('Unable to save your review. Please try again.');
+      return;
+    }
+
+    navigation.goBack();
+  };
+
+  const handleDelete = () => {
+    if (!existingReview) {
+      return;
+    }
+
+    dismissKeyboard();
+
     Alert.alert(
-      'Review submitted!',
-      `Your rating: ${rating}/5\n\nYour review: ${review}`,
+      'Delete Review',
+      `Are you sure you want to delete your review for "${mediaItem.title}"?`,
       [
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: 'OK',
-          onPress: () => navigation.goBack(),
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteReview(existingReview.id);
+            navigation.goBack();
+          },
         },
       ]
     );
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>Write a Review</Text>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={90}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable accessible={false} onPress={dismissKeyboard}>
+          <Text style={styles.title}>
+            {isEditing ? 'Edit Review' : 'Write a Review'}
+          </Text>
 
-      <Text style={styles.movieTitle}>
-        {movie.title}
-      </Text>
+          <Text style={styles.mediaTitle}>
+            {mediaItem.title}
+          </Text>
 
-      <Text style={styles.subtitle}>
-        What did you think about this movie?
-      </Text>
+          <Text style={styles.subtitle}>
+            What did you think about this {mediaLabel}?
+          </Text>
 
-      {/* Rating */}
-      <Text style={styles.label}>Your Rating</Text>
+          {errorMessage ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
 
-      <View style={styles.ratingContainer}>
-        {[1, 2, 3, 4, 5].map((star) => (
+          {/* Rating */}
+          <Text style={styles.label}>Your Rating</Text>
+
+          <View style={styles.ratingContainer}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <TouchableOpacity
+                key={star}
+                onPress={() => {
+                  dismissKeyboard();
+                  setRating(star);
+                  setErrorMessage(null);
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Rate ${star} out of 5 stars`}
+              >
+                <Text style={styles.star}>
+                  {star <= rating ? '★' : '☆'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.ratingText}>
+            {rating === 0
+              ? 'Select your rating'
+              : `${rating} out of 5 stars`}
+          </Text>
+
+          {/* Review input */}
+          <Text style={styles.label}>Your Review</Text>
+
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            placeholder={`Share your thoughts about this ${mediaLabel}...`}
+            placeholderTextColor="#888888"
+            multiline
+            numberOfLines={6}
+            textAlignVertical="top"
+            value={review}
+            onChangeText={(text) => {
+              setReview(text);
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+          />
+
+          <Text style={styles.characterCount}>
+            {review.trim().length} characters
+          </Text>
+
+          {/* Submit button */}
           <TouchableOpacity
-            key={star}
-            onPress={() => setRating(star)}
+            style={styles.submitButton}
+            onPress={submitReview}
+            activeOpacity={0.8}
           >
-            <Text style={styles.star}>
-              {star <= rating ? '★' : '☆'}
+            <Text style={styles.submitText}>
+              {isEditing ? 'Save Changes' : 'Save Review'}
             </Text>
           </TouchableOpacity>
-        ))}
-      </View>
 
-      <Text style={styles.ratingText}>
-        {rating === 0
-          ? 'Select your rating'
-          : `${rating} out of 5 stars`}
-      </Text>
-
-      {/* Review input */}
-      <Text style={styles.label}>Your Review</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Share your thoughts about this movie..."
-        placeholderTextColor="#888888"
-        multiline
-        numberOfLines={6}
-        textAlignVertical="top"
-        value={review}
-        onChangeText={setReview}
-      />
-
-      <Text style={styles.characterCount}>
-        {review.length} characters
-      </Text>
-
-      {/* Submit button */}
-      <TouchableOpacity
-        style={styles.submitButton}
-        onPress={submitReview}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.submitText}>
-          Submit Review
-        </Text>
-      </TouchableOpacity>
-    </ScrollView>
+          {isEditing ? (
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={handleDelete}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.deleteText}>Delete Review</Text>
+            </TouchableOpacity>
+          ) : null}
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+    backgroundColor: '#141414',
+  },
+
   container: {
     flex: 1,
     backgroundColor: '#141414',
+  },
+
+  content: {
     padding: 20,
+    paddingBottom: 40,
+  },
+
+  emptyContainer: {
+    flex: 1,
+    backgroundColor: '#141414',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+
+  emptyText: {
+    color: '#AAAAAA',
+    fontSize: 15,
   },
 
   title: {
     color: '#FFFFFF',
     fontSize: 25,
     fontWeight: 'bold',
-    marginBottom: 20,
+    marginBottom: 14,
   },
 
-  movieTitle: {
+  mediaTitle: {
     color: '#E50914',
     fontSize: 20,
     fontWeight: 'bold',
@@ -134,7 +299,21 @@ const styles = StyleSheet.create({
     color: '#AAAAAA',
     fontSize: 14,
     marginTop: 8,
-    marginBottom: 30,
+    marginBottom: 22,
+  },
+
+  errorBox: {
+    backgroundColor: '#2E1416',
+    borderColor: '#E50914',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 18,
+  },
+
+  errorText: {
+    color: '#FF8A8A',
+    fontSize: 13,
   },
 
   label: {
@@ -158,7 +337,7 @@ const styles = StyleSheet.create({
   ratingText: {
     color: '#AAAAAA',
     fontSize: 13,
-    marginBottom: 30,
+    marginBottom: 26,
   },
 
   input: {
@@ -166,8 +345,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     borderRadius: 10,
     padding: 15,
-    height: 150,
+    minHeight: 150,
     fontSize: 14,
+    lineHeight: 20,
   },
 
   characterCount: {
@@ -182,13 +362,28 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 10,
     alignItems: 'center',
-    marginTop: 25,
-    marginBottom: 40,
+    marginTop: 22,
   },
 
   submitText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+
+  deleteButton: {
+    backgroundColor: '#242424',
+    borderColor: '#552222',
+    borderWidth: 1,
+    padding: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+
+  deleteText: {
+    color: '#FF6B6B',
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

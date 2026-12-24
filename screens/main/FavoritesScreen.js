@@ -1,82 +1,188 @@
-
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
   FlatList,
-  Image,
   TouchableOpacity,
+  ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 
+import MediaPoster from '../../components/MediaPoster';
+import useAuthStore from '../../store/authStore';
 import useFavoritesStore from '../../store/favoritesStore';
+import {
+  formatRating,
+  getMediaKey,
+  normalizeEmail,
+} from '../../utils/media';
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'movie', label: 'Movies' },
+  { key: 'book', label: 'Books' },
+];
 
 export default function FavoritesScreen({ navigation }) {
-  const favorites = useFavoritesStore(
-    (state) => state.favorites
+  const [filter, setFilter] = useState('all');
+
+  const user = useAuthStore((state) => state.user);
+  const userEmail = normalizeEmail(user?.email);
+
+  const favorites = useFavoritesStore((state) => state.favorites);
+  const hasHydrated = useFavoritesStore((state) => state.hasHydrated);
+  const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
+
+  const userFavorites = useMemo(
+    () =>
+      (Array.isArray(favorites) ? favorites : []).filter(
+        (item) => normalizeEmail(item.userEmail) === userEmail
+      ),
+    [favorites, userEmail]
   );
 
-  const toggleFavorite = useFavoritesStore(
-    (state) => state.toggleFavorite
+  const filteredFavorites = useMemo(() => {
+    if (filter === 'all') {
+      return userFavorites;
+    }
+
+    return userFavorites.filter((item) => item.type === filter);
+  }, [userFavorites, filter]);
+
+  const counts = useMemo(
+    () => ({
+      all: userFavorites.length,
+      movie: userFavorites.filter((item) => item.type === 'movie').length,
+      book: userFavorites.filter((item) => item.type === 'book').length,
+    }),
+    [userFavorites]
   );
 
-  const renderMovie = ({ item }) => (
-    <TouchableOpacity
-      style={styles.movieCard}
-      activeOpacity={0.8}
-      onPress={() =>
-        navigation.navigate('Details', { movie: item })
-      }
-    >
-      <View>
-        <Image
-          source={{
-            uri: item.poster_path
-              ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-              : undefined,
-          }}
-          style={styles.poster}
-        />
+  const renderItem = ({ item }) => {
+    const isBook = item.type === 'book';
+    const ratingText = formatRating(item);
 
-        <TouchableOpacity
-          style={styles.favoriteButton}
-          onPress={() => toggleFavorite(item)}
-        >
-          <Text style={styles.heart}>❤️</Text>
-        </TouchableOpacity>
-      </View>
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('Details', { item })}
+      >
+        <View>
+          <MediaPoster
+            uri={item.imageUrl}
+            type={item.type}
+            title={item.title}
+            style={styles.poster}
+          />
 
-      <Text style={styles.movieTitle} numberOfLines={2}>
-        {item.title}
-      </Text>
+          <TouchableOpacity
+            style={styles.favoriteButton}
+            onPress={() => toggleFavorite(item, userEmail)}
+            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${item.title} from favorites`}
+          >
+            <Text style={styles.heart}>❤️</Text>
+          </TouchableOpacity>
+        </View>
 
-      <Text style={styles.rating}>
-        ★ {item.vote_average?.toFixed(1) || 'N/A'} / 10
-      </Text>
-    </TouchableOpacity>
-  );
+        <Text style={styles.cardTitle} numberOfLines={2}>
+          {item.title}
+        </Text>
+
+        {isBook && item.authors?.length > 0 ? (
+          <Text style={styles.author} numberOfLines={1}>
+            {item.authors[0]}
+          </Text>
+        ) : null}
+
+        {ratingText ? (
+          <Text style={styles.rating}>★ {ratingText}</Text>
+        ) : (
+          <Text style={styles.metaMuted}>
+            {isBook ? 'Book' : 'Movie'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    );
+  };
+
+  const emptyMessage =
+    filter === 'movie'
+      ? {
+          icon: '🎬',
+          title: 'No favorite movies yet',
+          description:
+            'Add movies from Home, Search, or Details to see them here.',
+        }
+      : filter === 'book'
+        ? {
+            icon: '📚',
+            title: 'No favorite books yet',
+            description:
+              'Add books from Home, Search, or Details to see them here.',
+          }
+        : {
+            icon: '🤍',
+            title: 'No favorites yet',
+            description:
+              'Add movies or books to your favorites from Home, Search, or Details.',
+          };
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>My Favorites</Text>
 
-      {favorites.length === 0 ? (
+      {/* All / Movies / Books Filter */}
+      <View style={styles.filterRow}>
+        {FILTERS.map((tab) => {
+          const active = filter === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              style={[
+                styles.filterTab,
+                active && styles.filterTabActive,
+              ]}
+              onPress={() => setFilter(tab.key)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  active && styles.filterTextActive,
+                ]}
+              >
+                {tab.label} ({counts[tab.key]})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {!hasHydrated ? (
         <View style={styles.emptyContainer}>
-          <Text style={styles.emptyIcon}>🤍</Text>
-          <Text style={styles.emptyTitle}>
-            No favorites yet
-          </Text>
+          <ActivityIndicator size="large" color="#E50914" />
+        </View>
+      ) : filteredFavorites.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyIcon}>{emptyMessage.icon}</Text>
+          <Text style={styles.emptyTitle}>{emptyMessage.title}</Text>
           <Text style={styles.emptyDescription}>
-            Add movies to your favorites from the Home screen.
+            {emptyMessage.description}
           </Text>
         </View>
       ) : (
         <FlatList
-          data={favorites}
-          renderItem={renderMovie}
-          keyExtractor={(item) => item.id.toString()}
+          data={filteredFavorites}
+          renderItem={renderItem}
+          keyExtractor={(item) => getMediaKey(item)}
           numColumns={2}
-          contentContainerStyle={styles.movieList}
+          contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -96,15 +202,45 @@ const styles = StyleSheet.create({
     fontSize: 25,
     fontWeight: 'bold',
     marginHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 14,
   },
 
-  movieList: {
+  filterRow: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 16,
+    backgroundColor: '#242424',
+    borderRadius: 10,
+    padding: 4,
+  },
+
+  filterTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  filterTabActive: {
+    backgroundColor: '#E50914',
+  },
+
+  filterText: {
+    color: '#AAAAAA',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  filterTextActive: {
+    color: '#FFFFFF',
+  },
+
+  list: {
     paddingHorizontal: 12,
-    paddingBottom: 20,
+    paddingBottom: 24,
   },
 
-  movieCard: {
+  card: {
     flex: 1,
     margin: 8,
     maxWidth: '47%',
@@ -115,6 +251,23 @@ const styles = StyleSheet.create({
     height: 230,
     borderRadius: 10,
     backgroundColor: '#292929',
+  },
+
+  posterPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 12,
+  },
+
+  placeholderIcon: {
+    fontSize: 30,
+    marginBottom: 8,
+  },
+
+  placeholderText: {
+    color: '#AAAAAA',
+    fontSize: 12,
+    textAlign: 'center',
   },
 
   favoriteButton: {
@@ -130,15 +283,27 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
 
-  movieTitle: {
+  cardTitle: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: 'bold',
     marginTop: 9,
   },
 
+  author: {
+    color: '#AAAAAA',
+    fontSize: 12,
+    marginTop: 3,
+  },
+
   rating: {
     color: '#F5C518',
+    fontSize: 12,
+    marginTop: 5,
+  },
+
+  metaMuted: {
+    color: '#888888',
     fontSize: 12,
     marginTop: 5,
   },
@@ -159,6 +324,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 20,
     fontWeight: 'bold',
+    textAlign: 'center',
   },
 
   emptyDescription: {

@@ -1,109 +1,273 @@
-
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
-  Button,
+  TouchableOpacity,
   StyleSheet,
-  Alert,
+  KeyboardAvoidingView,
+  ScrollView,
+  Keyboard,
+  Platform,
+  Pressable,
 } from 'react-native';
 
 import useAuthStore from '../../store/authStore';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function LoginScreen({ navigation }) {
+  const passwordRef = useRef(null);
   const login = useAuthStore((state) => state.login);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [errorMessage, setErrorMessage] = useState(null);
 
   const handleLogin = () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert('Error', 'Please enter your email and password.');
+    Keyboard.dismiss();
+    setErrorMessage(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      setErrorMessage('Please enter both your email address and password.');
       return;
     }
 
-    // Temporary login for interface testing
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMessage('Password must be at least 6 characters.');
+      return;
+    }
+
+    // Local academic demo login only (passwords are never stored or verified)
     login({
       name: 'ReelRead User',
-      email: email.trim(),
+      email: trimmedEmail,
     });
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Welcome to ReelRead</Text>
-      <Text style={styles.subtitle}>
-        Discover your next favorite story.
-      </Text>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable accessible={false} onPress={Keyboard.dismiss}>
+          <Text style={styles.logo}>
+            Reel<Text style={styles.logoAccent}>Read</Text>
+          </Text>
+          <Text style={styles.subtitle}>
+            Discover, review, and save your favorite movies and books.
+          </Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="Email address"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-      />
+          {errorMessage ? (
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
 
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-      />
+          <Text style={styles.label}>Email</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="you@example.com"
+            placeholderTextColor="#777777"
+            value={email}
+            onChangeText={(text) => {
+              setEmail(text);
+              if (errorMessage) setErrorMessage(null);
+            }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            accessibilityLabel="Email address"
+          />
 
-      <View style={styles.button}>
-        <Button title="Login" onPress={handleLogin} />
-      </View>
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            ref={passwordRef}
+            style={styles.input}
+            placeholder="Enter your password"
+            placeholderTextColor="#777777"
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (errorMessage) setErrorMessage(null);
+            }}
+            secureTextEntry
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            onSubmitEditing={handleLogin}
+            accessibilityLabel="Password"
+          />
 
-      <Text style={styles.registerText}>
-        Don't have an account?
-      </Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={handleLogin}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryButtonText}>Login</Text>
+          </TouchableOpacity>
 
-      <Button
-        title="Create an account"
-        onPress={() => navigation.navigate('Register')}
-      />
-    </View>
+          <Text style={styles.footerPrompt}>
+            Don&apos;t have an account?
+          </Text>
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => {
+              Keyboard.dismiss();
+              navigation.navigate('Register');
+            }}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryButtonText}>
+              Create an account
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.demoNotice}>
+            <Text style={styles.demoNoticeText}>
+              Local demo mode: accounts are simulated on this device. No backend is connected and passwords are not stored or verified.
+            </Text>
+          </View>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
-    justifyContent: 'center',
-    padding: 25,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#141414',
   },
-  title: {
-    fontSize: 28,
+
+  container: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#141414',
+  },
+
+  logo: {
+    fontSize: 38,
     fontWeight: 'bold',
+    color: '#FFFFFF',
     textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  logoAccent: {
+    color: '#E50914',
+  },
+
+  subtitle: {
+    fontSize: 14,
+    color: '#AAAAAA',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 32,
+  },
+
+  errorBox: {
+    backgroundColor: '#2E1416',
+    borderColor: '#E50914',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 18,
+  },
+
+  errorText: {
+    color: '#FF8A8A',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  label: {
+    color: '#CCCCCC',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+
+  input: {
+    backgroundColor: '#242424',
+    color: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#333333',
+    borderRadius: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    marginBottom: 16,
+    fontSize: 15,
+  },
+
+  primaryButton: {
+    backgroundColor: '#E50914',
+    paddingVertical: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 22,
+  },
+
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+
+  footerPrompt: {
+    textAlign: 'center',
+    color: '#AAAAAA',
+    fontSize: 14,
     marginBottom: 10,
   },
-  subtitle: {
-    fontSize: 15,
-    color: '#777',
-    textAlign: 'center',
-    marginBottom: 35,
-  },
-  input: {
+
+  secondaryButton: {
+    backgroundColor: '#242424',
+    borderColor: '#333333',
     borderWidth: 1,
-    borderColor: '#DDD',
+    paddingVertical: 14,
     borderRadius: 10,
-    padding: 15,
-    marginBottom: 15,
-    fontSize: 16,
+    alignItems: 'center',
   },
-  button: {
-    marginTop: 10,
-    marginBottom: 20,
+
+  secondaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
   },
-  registerText: {
+
+  demoNotice: {
+    marginTop: 26,
+    backgroundColor: '#1E1E1E',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+  },
+
+  demoNoticeText: {
+    color: '#888888',
+    fontSize: 12,
+    lineHeight: 17,
     textAlign: 'center',
-    color: '#666',
-    marginBottom: 5,
   },
 });
